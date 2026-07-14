@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.hardware.Camera;
 import android.os.Bundle;
 import android.os.Environment;
 import android.util.Log;
@@ -17,7 +16,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.github.ma1co.openmemories.framework.DeviceInfo;
-import com.sony.scalar.hardware.CameraEx;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -42,8 +40,7 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
 
     // Camera
     private SurfaceHolder surfaceHolder;
-    private CameraEx cameraEx;
-    private Camera normalCamera;
+    private CameraWrapper cameraWrapper;
 
     // LUT state
     private LutFileManager fileManager;
@@ -140,9 +137,9 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
         surfaceView.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_UP && normalCamera != null) {
+                if (event.getAction() == MotionEvent.ACTION_UP && cameraWrapper != null) {
                     try {
-                        normalCamera.autoFocus(null);
+                        cameraWrapper.autoFocus();
                     } catch (Exception e) {
                         // Ignore if AF not available
                     }
@@ -186,22 +183,26 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
                     Toast.LENGTH_SHORT).show();
         }
 
-        // Open camera (dual-device: CameraEx on Sony, standard Camera on emulator)
+        // Open camera (CameraEx only - Sony camera required)
         try {
-            if (isCamera()) {
-                cameraEx = CameraEx.open(0, null);
-                normalCamera = cameraEx.getNormalCamera();
-                ispController.setCameraEx(cameraEx);
-                FileLogger.log("CAMERA", "Opened CameraEx (Sony device)");
+            cameraWrapper = new CameraWrapper();
+            if (cameraWrapper.open()) {
+                ispController.setCameraEx(cameraWrapper.getCameraEx());
             } else {
-                normalCamera = Camera.open(0);
-                FileLogger.log("CAMERA", "Opened standard Camera (non-Sony device)");
+                cameraWrapper = null;
+                Toast.makeText(this, "Camera not available", Toast.LENGTH_LONG).show();
             }
-            surfaceHolder.addCallback(this);
+        } catch (NoClassDefFoundError e) {
+            // CameraEx class not available (emulator/non-Sony device)
+            cameraWrapper = null;
+            FileLogger.log("CAMERA", "CameraEx not available (emulator/non-Sony device)");
+            Toast.makeText(this, "Camera not available (requires Sony camera)", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
+            cameraWrapper = null;
             FileLogger.logError("CAMERA", e);
-            Toast.makeText(this, "Failed to open camera", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Camera not available", Toast.LENGTH_LONG).show();
         }
+        surfaceHolder.addCallback(this);
 
         // Load active LUT
         if (activeLutIndex >= 0 && activeLutIndex < lutEntries.size()) {
@@ -221,14 +222,9 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
 
         // Release camera
         surfaceHolder.removeCallback(this);
-        if (cameraEx != null) {
-            cameraEx.release();
-            cameraEx = null;
-            normalCamera = null;
-        } else if (normalCamera != null) {
-            normalCamera.stopPreview();
-            normalCamera.release();
-            normalCamera = null;
+        if (cameraWrapper != null) {
+            cameraWrapper.release();
+            cameraWrapper = null;
         }
 
         // Save preferences
@@ -260,10 +256,9 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        if (normalCamera != null) {
+        if (cameraWrapper != null) {
             try {
-                normalCamera.setPreviewDisplay(holder);
-                normalCamera.startPreview();
+                cameraWrapper.startPreview(holder);
                 FileLogger.log("CAMERA", "Preview started");
             } catch (IOException e) {
                 FileLogger.logError("CAMERA", e);
@@ -310,9 +305,9 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
 
     @Override
     protected boolean onFocusKeyDown() {
-        if (normalCamera != null) {
+        if (cameraWrapper != null) {
             try {
-                normalCamera.autoFocus(null);
+                cameraWrapper.autoFocus();
             } catch (Exception e) {
                 // Ignore
             }
@@ -322,9 +317,9 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
 
     @Override
     protected boolean onFocusKeyUp() {
-        if (normalCamera != null) {
+        if (cameraWrapper != null) {
             try {
-                normalCamera.cancelAutoFocus();
+                cameraWrapper.cancelAutoFocus();
             } catch (Exception e) {
                 // Ignore
             }
@@ -463,7 +458,7 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
     // ---- Capture Pipeline ----
 
     private void capturePhoto() {
-        if (normalCamera == null) return;
+        if (cameraWrapper == null) return;
         if (capturing) return;
 
         // Check queue depth
@@ -475,9 +470,9 @@ public class CubeLutApp extends BaseActivity implements SurfaceHolder.Callback {
         capturing = true;
         FileLogger.log("CAPTURE", "Shutter pressed");
 
-        normalCamera.takePicture(null, null, new Camera.PictureCallback() {
+        cameraWrapper.takePicture(new android.hardware.Camera.PictureCallback() {
             @Override
-            public void onPictureTaken(byte[] data, Camera camera) {
+            public void onPictureTaken(byte[] data, android.hardware.Camera camera) {
                 capturing = false;
 
                 if (data == null) {

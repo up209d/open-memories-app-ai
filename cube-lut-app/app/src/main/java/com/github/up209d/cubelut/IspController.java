@@ -13,15 +13,15 @@ import java.io.IOException;
 public class IspController {
     private static final String TAG = "IspController";
 
-    private CameraEx cameraEx;
+    private Object cameraExObj;
     private boolean gammaActive;
 
     public IspController() {
         gammaActive = false;
     }
 
-    public void setCameraEx(CameraEx camera) {
-        this.cameraEx = camera;
+    public void setCameraEx(Object camera) {
+        this.cameraExObj = camera;
     }
 
     public void apply(short[] gammaCurve, int[] rgbMatrix) {
@@ -31,12 +31,14 @@ public class IspController {
             return;
         }
 
-        if (cameraEx == null) {
+        if (cameraExObj == null) {
             Log.w(TAG, "CameraEx not set");
             return;
         }
 
         try {
+            CameraEx cameraEx = (CameraEx) cameraExObj;
+
             // Apply GammaTable
             if (gammaCurve != null) {
                 CameraEx.GammaTable table = cameraEx.createGammaTable();
@@ -83,9 +85,10 @@ public class IspController {
             return;
         }
 
-        if (cameraEx == null) return;
+        if (cameraExObj == null) return;
 
         try {
+            CameraEx cameraEx = (CameraEx) cameraExObj;
             cameraEx.setExtendedGammaTable(null);
             gammaActive = false;
 
