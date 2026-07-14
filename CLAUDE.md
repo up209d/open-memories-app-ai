@@ -33,6 +33,21 @@ When starting any task that involves writing code, understanding APIs, or buildi
 
 **Cost-saving strategy**: For simple tasks, this CLAUDE.md has enough context. For API-heavy tasks (building apps, using Sony APIs), read Bible.md first. Only read individual API_REFERENCE.md files when you need specific app implementation details.
 
+## Code Investigation (CodeGraph MCP)
+This repo is indexed by **CodeGraph** (`.codegraph/`, registered as the `codegraph` MCP server in `.mcp.json`). It provides a symbol/call graph across the whole workspace. **Prefer these MCP tools over blind `grep`/file-reading when investigating code** — they return a symbol's source plus its caller/callee trail in one shot, which is far cheaper than manually tracing references across the decompiled reference apps.
+
+When to use it:
+- **Understanding an area / "how does X work"** → `codegraph_explore` (relevant symbols' source + call paths in one shot). Start here for any investigation.
+- **Reading one symbol or file with its neighbors** → `codegraph_node` (a symbol's source + callers/callees, or a file with line numbers + dependents).
+- **Finding definitions by name** → `codegraph_query` (symbol search).
+- **Impact analysis before a change** → `codegraph_callers` / `codegraph_callees` / `codegraph_impact` (what calls a symbol, what it calls, what breaks if you change it). Run this before editing shared code.
+- **Project layout** → `codegraph_files`.
+
+Workflow rules:
+- Reach for CodeGraph **first** when locating or tracing code; fall back to `grep`/Read only when the graph doesn't cover it (e.g. non-code assets, comments, resource XML).
+- The index can go stale after edits. If results look out of date, run `codegraph sync` (incremental) or `codegraph status` to check; a full rebuild is `codegraph index`.
+- The index database (`.codegraph/codegraph.db`, ~1.7 GB) is **local per machine and git-ignored** — never commit it. Each developer runs `codegraph init` once to build their own. Only `.codegraph/.gitignore` and `.mcp.json` are committed.
+
 ## Project Overview
 This workspace contains legacy Android apps targeting Sony Alpha cameras (specifically Sony A6500 / ILCE-6500) that run a custom Android 4.x (KitKat) platform internally. Sony's native APIs are undocumented; all knowledge is reverse-engineered from decompiled 1st-party apps.
 
